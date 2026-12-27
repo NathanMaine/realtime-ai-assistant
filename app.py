@@ -346,9 +346,15 @@ def parse_notes(content):
 
 def call_llm(prompt):
     headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
-    payload = {"model": LLM_MODEL, "messages": [{"role": "user", "content": prompt}]}
+    # JSON mode makes small local models answer with JSON far more reliably
+    payload = {"model": LLM_MODEL, "messages": [{"role": "user", "content": prompt}], "response_format": {"type": "json_object"}}
+    def post():
+        return requests.post(f"{LLM_BASE_URL}/chat/completions", json=payload, headers=headers, timeout=LLM_TIMEOUT_SECONDS)
     try:
-        response = requests.post(f"{LLM_BASE_URL}/chat/completions", json=payload, headers=headers, timeout=LLM_TIMEOUT_SECONDS)
+        response = post()
+        if response.status_code == 400:  # some servers reject response_format
+            del payload["response_format"]
+            response = post()
     except requests.RequestException as e:
         raise LLMError(f"No answer from the AI server at {LLM_BASE_URL} ({type(e).__name__}). Start it, or set LLM_BASE_URL.")
     if not response.ok:
@@ -360,7 +366,7 @@ def call_llm(prompt):
 
 async def query_llm(text):
     """Sends the transcription to the LLM and returns the parsed response. Raises LLMError."""
-    prompt = f'You are a meeting assistant. The following text includes speaker labels (e.g., SPEAKER_00, SPEAKER_01). Summarize the meeting content, considering different speakers for richer context, and extract action items. Format your response as a JSON object with two keys: "summary" and "actions". The "actions" array should contain objects with "task", "assignee", and "due" keys.\n\nText: {text}'
+    prompt = f'You are a meeting assistant. The following text includes speaker labels (e.g., SPEAKER_00, SPEAKER_01). Summarize the meeting content, considering different speakers for richer context, and extract action items. Format your response as a JSON object with two keys: "summary" (one string, not a list or object) and "actions". The "actions" array should contain objects with "task", "assignee", and "due" keys.\n\nText: {text}'
     # off the event loop: a slow local model must not stall the WebSocket
     return await asyncio.to_thread(call_llm, prompt)
 

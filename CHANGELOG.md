@@ -117,7 +117,7 @@
 
 ### Known Limitations
 - Single-user per WebSocket connection
-- Requires stable internet for xAI API
+- Requires an OpenAI-compatible AI server on this machine or your network
 - GPU memory requirements for optimal performance
 - Browser-dependent Web Audio API support
 

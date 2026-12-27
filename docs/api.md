@@ -138,7 +138,7 @@ The Real-Time AI Meeting Assistant provides both HTTP and WebSocket APIs for aud
 ### Authentication
 - API keys stored in environment variables
 - No user authentication (localhost development)
-- WebSocket origin validation
+- No WebSocket origin check: run it only on a network you trust
 
 ### Data Privacy
 - Audio processed locally when possible

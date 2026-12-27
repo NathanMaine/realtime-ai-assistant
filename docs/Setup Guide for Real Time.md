@@ -82,8 +82,11 @@ See "Use your own local AI" in the README, including how to use a server on anot
 ### Optional: Hugging Face Token (for Speaker Diarization)
 1. Visit [https://huggingface.co/settings/tokens](https://huggingface.co/settings/tokens)
 2. Create a new token with "Read" permissions
-3. Visit [https://huggingface.co/pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
-4. Accept the repository terms
+3. Visit each of these pages while signed in:
+   - [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1)
+   - [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0)
+   - [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)
+4. Accept the terms on all three (without them speaker labels are switched off)
 5. Add to `.env` file:
 ```bash
 HF_TOKEN=hf_your-huggingface-token-here

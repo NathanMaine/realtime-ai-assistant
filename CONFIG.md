@@ -60,7 +60,7 @@ See "Use your own local AI" in the README.
 ```python
 DIARIZATION_ENABLED = True
 DIARIZATION_MODEL = "pyannote/speaker-diarization-3.1"
-DIARIZATION_AUTH_TOKEN = os.getenv("HF_AUTH_TOKEN")
+DIARIZATION_AUTH_TOKEN = os.getenv("HF_TOKEN")
 ```
 
 ## WebSocket Configuration

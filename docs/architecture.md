@@ -169,7 +169,7 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
 ### Data Protection
 - **Local Processing**: Audio processed locally when possible
 - **API Security**: Secure API key management via environment variables
-- **WebSocket Security**: Origin validation and connection limits
+- **WebSocket Security**: No origin check or login. Run it only on a network you trust
 - **File Handling**: Secure temporary file creation and cleanup
 
 ### Privacy Considerations
@@ -181,7 +181,6 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
 ## Monitoring & Debugging
 
 ### Built-in Diagnostics
-- **Audio Debugging**: Automatic WAV file generation for troubleshooting
 - **VAD Logging**: Real-time speech detection status
 - **Performance Metrics**: Processing time and resource usage
 - **Error Tracking**: Comprehensive error logging and reporting

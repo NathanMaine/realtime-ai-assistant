@@ -30,13 +30,15 @@ PCM = b"\x10\x00" * 16000  # one second of 16 kHz 16-bit mono
 class StubLLM(BaseHTTPRequestHandler):
     reply = json.dumps(NOTES)
     status = 200
+    reject_json_mode = False
     seen = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         StubLLM.seen.append((self.path, self.headers.get("Authorization"), body))
         payload = json.dumps({"choices": [{"message": {"content": StubLLM.reply}}]}).encode()
-        self.send_response(StubLLM.status)
+        rejected = StubLLM.reject_json_mode and "response_format" in body
+        self.send_response(400 if rejected else StubLLM.status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
@@ -51,6 +53,7 @@ def llm(monkeypatch):
     server = ThreadingHTTPServer(("127.0.0.1", 0), StubLLM)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     StubLLM.reply, StubLLM.status, StubLLM.seen = json.dumps(NOTES), 200, []
+    StubLLM.reject_json_mode = False
     monkeypatch.setattr(app, "LLM_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1", raising=False)
     monkeypatch.setattr(app, "LLM_API_KEY", None, raising=False)
     yield StubLLM
@@ -161,10 +164,21 @@ def test_diarization_uses_the_pyannote_4_api(llm, monkeypatch):
     assert loader.call_args.kwargs == {"token": "dummy"}
 
 
-def test_no_recording_is_left_on_disk(llm):
-    before = set(ROOT.glob("*.wav")) | set(ROOT.glob("*.webm"))
+def test_no_recording_is_left_on_disk(llm, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # recordings are written relative to the working directory
     run_meeting()
-    assert set(ROOT.glob("*.wav")) | set(ROOT.glob("*.webm")) == before
+    assert list(tmp_path.rglob("*")) == []
+
+
+def test_json_mode_is_requested(llm):
+    run_meeting()
+    assert llm.seen[0][2]["response_format"] == {"type": "json_object"}
+
+
+def test_server_without_json_mode_still_answers(llm):
+    llm.reject_json_mode = True
+    assert run_meeting() == [{"transcription": "we ship on friday", **NOTES}]
+    assert ["response_format" in body for _, _, body in llm.seen] == [True, False]
 
 
 def test_audio_and_speech_are_not_logged(llm, capsys):

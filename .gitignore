@@ -60,3 +60,4 @@ logs/
 node_modules/
 .env
 .env
+temp_audio.*
