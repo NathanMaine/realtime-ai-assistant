@@ -8,7 +8,7 @@ Last update applied: 2026-12-27.
 **Changed in this update**
 
 - Runs on pyannote.audio 4, with its usage reporting off.
-- Summaries come from your own OpenAI-compatible server, replacing a fixed placeholder reply.
+- Summaries come from your own OpenAI-compatible server, replacing the xAI API (and the placeholder reply used without a key).
 - No debug recordings are kept, and audio and transcripts are no longer logged.
 - Corrected the setup and security notes, and updated `.gitignore`.
 
