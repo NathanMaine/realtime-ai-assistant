@@ -61,3 +61,13 @@ node_modules/
 .env
 .env
 temp_audio.*
+
+# Added by repo audit
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+.claude/settings.local.json
+*.py[cod]
+.pytest_cache/
