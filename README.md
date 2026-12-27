@@ -1,5 +1,32 @@
 # Real-Time AI Meeting Assistant
 
+<!-- current-status:start -->
+## Current status
+
+Last update applied: 2026-12-27.
+
+**Changed in this update**
+
+- Runs on pyannote.audio 4, with its usage reporting off.
+- Summaries come from your own OpenAI-compatible server, replacing a fixed placeholder reply.
+- No debug recordings are kept, and audio and transcripts are no longer logged.
+- Corrected the setup and security notes, and updated `.gitignore`.
+
+**Checked**
+
+- Python 3.12 on macOS (Apple silicon): a clean install and 18 tests pass.
+- With Llama 3.1 8B Instruct (Q4_K_M) on Ollama, 10 of 10 summary requests returned usable notes.
+
+**Known issues**
+
+- pyannote.audio 4 needs torch 2.8 or newer, which has no builds for Intel Macs.
+- The server listens on all network interfaces with no login or origin check. Run it only on a network you trust.
+
+**Not checked**
+
+- A real microphone, the real speaker model, LM Studio and vLLM.
+<!-- current-status:end -->
+
 ## Overview
 This is a FastAPI-based application with WebSocket support that transcribes live audio from your microphone, summarizes meeting content, and extracts action items using a local AI model.
 
