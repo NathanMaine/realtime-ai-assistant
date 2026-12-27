@@ -8,15 +8,14 @@ uvicorn[standard]>=0.24.0 # ASGI server with WebSocket support
 websockets>=12.0          # WebSocket protocol support
 
 # Audio Processing
-pyaudio==0.2.14           # Audio capture (Linux-specific version)
-webrtcvad>=2.0.10         # Voice Activity Detection
+webrtcvad-wheels>=2.0.14  # Voice Activity Detection (imports as webrtcvad)
 torchaudio>=2.1.0         # PyTorch audio processing
 
 # AI & Machine Learning
 openai-whisper>=20231117  # Speech-to-text transcription
 torch>=2.1.0              # PyTorch ML framework
 torchvision>=0.16.0       # Computer vision (dependency)
-pyannote.audio>=3.1.0     # Speaker diarization
+pyannote.audio>=4.0       # Speaker diarization
 
 # API & HTTP
 requests>=2.31.0          # HTTP client for API calls

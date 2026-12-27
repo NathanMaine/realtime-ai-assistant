@@ -1,5 +1,11 @@
 # Changelog - Real-Time AI Meeting Assistant
 
+## Unreleased
+- Summaries now come from a local OpenAI-compatible server (`LLM_BASE_URL`, `LLM_MODEL`); the fabricated "Test action" reply without a key is gone, and failures are reported with the transcript
+- Recordings are no longer copied to `debug_audio_*.wav`; audio and transcripts are no longer logged
+- Updated for pyannote.audio 4; its usage reporting is off unless `PYANNOTE_METRICS_ENABLED` is set
+- Removed the unused `pyaudio` dependency
+
 ## Version 4.0 (September 1, 2025)
 
 ### Major Features

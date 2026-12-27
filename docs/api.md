@@ -112,19 +112,19 @@ The Real-Time AI Meeting Assistant provides both HTTP and WebSocket APIs for aud
 - **Microphone Access Denied**: Check browser permissions
 - **WebSocket Connection Failed**: Verify server status
 - **Audio Format Error**: Ensure 16kHz, 16-bit PCM
-- **API Key Invalid**: Verify xAI API key
+- **AI Server Unreachable**: Check `LLM_BASE_URL` and `LLM_MODEL`; the error message names both
 - **Model Load Failed**: Check GPU memory and model files
 
 ### Recovery Mechanisms
 - Automatic fallback to CPU processing
 - Graceful degradation for optional features
 - Connection retry with exponential backoff
-- Debug file generation for troubleshooting
+- Errors are returned to the page along with the transcript
 
 ## Rate Limiting
 
 ### API Limits
-- xAI API: Follow rate limits specified by xAI
+- AI server: limited by your own hardware
 - WebSocket: No explicit rate limiting (real-time processing)
 - File Processing: Sequential processing of audio segments
 
@@ -142,13 +142,12 @@ The Real-Time AI Meeting Assistant provides both HTTP and WebSocket APIs for aud
 
 ### Data Privacy
 - Audio processed locally when possible
-- API communications use HTTPS
-- Debug files contain audio data (use caution)
+- Transcripts go only to the server named in `LLM_BASE_URL` (local by default)
+- Recordings are temporary files, deleted after each segment
 
 ## Monitoring
 
 ### Debug Features
-- Audio file generation: `debug_audio_[timestamp].wav`
 - VAD logging: Speech detection status
 - Performance metrics: Processing times
 - Error logging: Comprehensive error tracking

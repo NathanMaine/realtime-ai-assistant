@@ -5,7 +5,7 @@
 ### Before Running
 - [ ] Python 3.8+ installed
 - [ ] All dependencies installed (`pip install -r requirements.txt`)
-- [ ] xAI API key set (`export XAI_API_KEY=your_key`)
+- [ ] AI server running (for example `ollama serve`) with the model pulled
 - [ ] Microphone permissions granted in browser
 - [ ] Port 8000 available
 
@@ -111,25 +111,21 @@ WHISPER_MODEL = "tiny"  # Instead of "base"
 - Disable browser extensions temporarily
 - Try incognito/private mode
 
-### 6. API Key Issues
+### 6. AI Server Issues
 
 **Symptoms:**
-- "Invalid API key" errors
-- xAI API calls failing
+- "No answer from the AI server at ..." or "The AI server at ... returned HTTP ..."
 - No summaries generated
 
 **Solutions:**
 ```bash
-# Set environment variable
-export XAI_API_KEY="your_actual_key_here"
+# Is the server up, and which models does it have?
+curl http://localhost:11434/v1/models
 
-# Verify key format (should start with 'xai-')
-echo $XAI_API_KEY
-
-# Test API key
-curl -H "Authorization: Bearer $XAI_API_KEY" \
-     https://api.x.ai/v1/models
+# Fetch the default model (Ollama)
+ollama pull llama3.1:8b
 ```
+Set `LLM_BASE_URL` and `LLM_MODEL` in `.env` if your server or model differs. HTTP 404 usually means the model named in `LLM_MODEL` is not installed.
 
 ### 7. Import/Dependency Errors
 
@@ -166,29 +162,11 @@ pip install -r requirements.txt
 
 ## Debug Mode
 
-### Enable Debug Logging
-```python
-# In app.py
-DEBUG_MODE = True
-DEBUG_AUDIO_SAVE = True
-DEBUG_VAD_LOG = True
-```
+### Server Log
+The server prints processing steps, segment sizes and errors to the terminal. It does not write audio or transcript text to the log, and it does not keep copies of recordings.
 
-### Debug Files Generated
-- `debug_audio_*.wav`: Raw audio segments
-- `vad_log.txt`: VAD decision log
-- `app.log`: Application logs
-
-### Analyzing Debug Output
 ```bash
-# Check VAD decisions
-tail -f vad_log.txt
-
-# Listen to debug audio
-aplay debug_audio_001.wav
-
-# Monitor server logs
-tail -f app.log
+python app.py 2>&1 | tee app.log
 ```
 
 ## Performance Monitoring
@@ -209,14 +187,8 @@ tail -f app.log
 
 ### Network Issues
 ```bash
-# Test connectivity
-ping api.x.ai
-
-# Check DNS resolution
-nslookup api.x.ai
-
-# Test with different network
-# (Try mobile hotspot if WiFi issues)
+# Can this machine reach the AI server?
+curl http://<ai-server-ip>:11434/v1/models
 ```
 
 ### Audio Device Issues

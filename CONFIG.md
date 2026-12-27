@@ -48,13 +48,13 @@ WHISPER_DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 WHISPER_LANGUAGE = "en"  # Auto-detect if None
 ```
 
-### xAI Grok API
-```python
-XAI_API_KEY = os.getenv("XAI_API_KEY")
-XAI_MODEL = "grok-beta"
-XAI_MAX_TOKENS = 1000
-XAI_TEMPERATURE = 0.7
+### AI server (summaries and action items)
+```bash
+LLM_BASE_URL=http://localhost:11434/v1   # any OpenAI-compatible server, including /v1
+LLM_MODEL=llama3.1:8b
+LLM_API_KEY=                             # only if your server asks for one
 ```
+See "Use your own local AI" in the README.
 
 ### Optional: Speaker Diarization
 ```python
@@ -103,7 +103,6 @@ ALLOWED_HEADERS = ["*"]
 ### Debug Settings
 ```python
 DEBUG_MODE = True
-DEBUG_AUDIO_SAVE = True  # Save debug audio files
 DEBUG_VAD_LOG = True    # Log VAD decisions
 ```
 
@@ -140,9 +139,13 @@ PROCESSING_QUEUE_SIZE = 100
 ## Environment Variables
 
 ### Required
+None. The defaults use Ollama on the same machine.
+
+### AI server and diarization
 ```bash
-XAI_API_KEY=your_xai_api_key_here
-HF_AUTH_TOKEN=your_huggingface_token_here  # Optional, for diarization
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=llama3.1:8b
+HF_TOKEN=your_huggingface_token_here  # Optional, for diarization
 ```
 
 ### Optional

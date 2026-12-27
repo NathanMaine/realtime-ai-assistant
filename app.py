@@ -2,7 +2,6 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
-import pyaudio
 import wave
 import whisper
 import requests
@@ -16,23 +15,24 @@ from dotenv import load_dotenv
 import asyncio
 import base64
 import io
-from pyannote.audio import Pipeline
-import torchaudio
 import webrtcvad
 import struct
-import time
 
 # Load environment variables
 load_dotenv()
+# pyannote.audio 4 reports audio duration and speaker count to pyannote's servers unless disabled.
+os.environ.setdefault("PYANNOTE_METRICS_ENABLED", "0")
+from pyannote.audio import Pipeline
 
 # --- Global Constants & Initialization ---
-API_KEY = os.getenv("XAI_API_KEY")
+# Any OpenAI-compatible server. The default is a local Ollama: nothing leaves this machine.
+LLM_BASE_URL = (os.getenv("LLM_BASE_URL") or "http://localhost:11434/v1").rstrip("/")
+LLM_MODEL = os.getenv("LLM_MODEL") or "llama3.1:8b"
+LLM_API_KEY = os.getenv("LLM_API_KEY")  # most local servers need none
+LLM_TIMEOUT_SECONDS = 120  # a local model can take a while to load on first use
 HF_TOKEN = os.getenv("HF_TOKEN")  # For pyannote.audio
-if not API_KEY:
-    print("Warning: XAI_API_KEY not found in .env file. LLM features will be disabled.")
 if not HF_TOKEN:
     print("Warning: HF_TOKEN not found. Speaker diarization will be disabled.")
-API_URL = "https://api.x.ai/v1/chat/completions"
 MODEL_RATE = 16000
 FILENAME_WAV = "temp_audio.wav"
 FILENAME_WEBM = "temp_audio.webm"
@@ -81,7 +81,7 @@ def get_diarization_pipeline():
     if diarization_pipeline is None and HF_TOKEN:
         try:
             print("Loading speaker diarization pipeline...")
-            diarization_pipeline = Pipeline.from_pretrained("pyannote/speaker-diarization-3.1", use_auth_token=HF_TOKEN)
+            diarization_pipeline = Pipeline.from_pretrained("pyannote/speaker-diarization-3.1", token=HF_TOKEN)
             if torch.cuda.is_available():
                 diarization_pipeline.to(torch.device("cuda"))
             print("Speaker diarization pipeline loaded successfully.")
@@ -123,12 +123,6 @@ async def process_audio_segment(audio_data: bytes, websocket: WebSocket):
     try:
         print(f"Processing audio segment of length: {len(audio_data)} bytes")
         
-        # Debug: Check first few bytes of audio data
-        if len(audio_data) > 0:
-            print(f"First 20 bytes of audio data: {audio_data[:20].hex()}")
-        if len(audio_data) >= 44:
-            print(f"Possible WAV header: {audio_data[:44].hex()}")
-        
         # Check format
         if audio_data[:4] == b'RIFF':
             # WAV format
@@ -163,22 +157,13 @@ async def process_audio_segment(audio_data: bytes, websocket: WebSocket):
             print(f"Audio file too small ({file_size} bytes, need at least {min_audio_size} bytes for 0.5s), skipping transcription")
             return
         
-        # Debug: Save a copy of the audio file for inspection
-        debug_filename = f"debug_audio_{int(time.time())}.wav"
-        import shutil
-        shutil.copy(filename, debug_filename)
-        print(f"Debug audio file saved as: {debug_filename}")
-        
         # Transcribe with segments
         model = get_whisper_model()
         result = model.transcribe(filename, fp16=False)
         transcribed_text = result.get("text", "").strip()
         segments = result.get("segments", [])
         
-        print(f"Transcription result: '{transcribed_text}'")
-        print(f"Number of segments: {len(segments)}")
-        if segments:
-            print(f"First segment: {segments[0]}")
+        print(f"Transcribed {len(transcribed_text)} characters in {len(segments)} segments")
         
         # Perform speaker diarization if available
         diarized_text = transcribed_text
@@ -186,14 +171,11 @@ async def process_audio_segment(audio_data: bytes, websocket: WebSocket):
             pipeline = get_diarization_pipeline()
             if pipeline is not None:
                 try:
-                    # Load audio for diarization
-                    waveform, sample_rate = torchaudio.load(filename)
-                    if sample_rate != 16000:
-                        resampler = torchaudio.transforms.Resample(sample_rate, 16000)
-                        waveform = resampler(waveform)
+                    # Load audio for diarization (16 kHz mono, decoded by the ffmpeg that Whisper already needs)
+                    waveform = torch.from_numpy(whisper.load_audio(filename)).unsqueeze(0)
                     
                     # Perform diarization
-                    diarization = pipeline({"waveform": waveform, "sample_rate": 16000})
+                    diarization = pipeline({"waveform": waveform, "sample_rate": 16000}).speaker_diarization
                     
                     # Assign speakers to segments
                     diarized_segments = []
@@ -211,7 +193,6 @@ async def process_audio_segment(audio_data: bytes, websocket: WebSocket):
                             diarized_segments.append(f"{speaker}: {text}")
                     
                     diarized_text = " ".join(diarized_segments)
-                    print(f"Diarized text: '{diarized_text}'")
                 except Exception as e:
                     print(f"Diarization error: {e}")
                     print("Falling back to regular transcription without speaker labels.")
@@ -228,21 +209,18 @@ async def process_audio_segment(audio_data: bytes, websocket: WebSocket):
             return
         
         # Query LLM
-        llm_response = await query_llm(diarized_text)
-        if llm_response:
-            result = {
-                "transcription": diarized_text,
-                "summary": llm_response.get("summary", ""),
-                "actions": llm_response.get("actions", [])
-            }
-            await websocket.send_json(result)
-            # Optionally, speak the summary
-            if "summary" in result:
-                engine = get_tts_engine()
-                engine.say(result["summary"])
-                engine.runAndWait()
-        else:
-            await websocket.send_json({"error": "Failed to get LLM response."})
+        try:
+            llm_response = await query_llm(diarized_text)
+        except LLMError as e:
+            print(f"LLM error: {e}")
+            await websocket.send_json({"transcription": diarized_text, "error": str(e)})
+            return
+        result = {"transcription": diarized_text, **llm_response}
+        await websocket.send_json(result)
+        # Optionally, speak the summary
+        engine = get_tts_engine()
+        engine.say(result["summary"])
+        engine.runAndWait()
 
     except Exception as e:
         print(f"Error in process_audio_segment: {e}")
@@ -295,7 +273,7 @@ async def process_audio(audio_data: bytes):
         transcribed_text = result.get("text", "").strip()
         segments = result.get("segments", [])
         
-        print(f"Transcription result: '{transcribed_text}'")
+        print(f"Transcribed {len(transcribed_text)} characters in {len(segments)} segments")
         
         # Perform speaker diarization if available
         diarized_text = transcribed_text
@@ -303,14 +281,11 @@ async def process_audio(audio_data: bytes):
             pipeline = get_diarization_pipeline()
             if pipeline is not None:
                 try:
-                    # Load audio for diarization
-                    waveform, sample_rate = torchaudio.load(filename)
-                    if sample_rate != 16000:
-                        resampler = torchaudio.transforms.Resample(sample_rate, 16000)
-                        waveform = resampler(waveform)
+                    # Load audio for diarization (16 kHz mono, decoded by the ffmpeg that Whisper already needs)
+                    waveform = torch.from_numpy(whisper.load_audio(filename)).unsqueeze(0)
                     
                     # Perform diarization
-                    diarization = pipeline({"waveform": waveform, "sample_rate": 16000})
+                    diarization = pipeline({"waveform": waveform, "sample_rate": 16000}).speaker_diarization
                     
                     # Assign speakers to segments
                     diarized_segments = []
@@ -328,7 +303,6 @@ async def process_audio(audio_data: bytes):
                             diarized_segments.append(f"{speaker}: {text}")
                     
                     diarized_text = " ".join(diarized_segments)
-                    print(f"Diarized text: '{diarized_text}'")
                 except Exception as e:
                     print(f"Diarization error: {e}")
                     print("Falling back to regular transcription without speaker labels.")
@@ -340,15 +314,11 @@ async def process_audio(audio_data: bytes):
             return {"error": "No speech detected. Please speak clearly and ensure your microphone is working."}
 
         # Query LLM
-        llm_response = await query_llm(diarized_text)
-        if llm_response:
-            return {
-                "transcription": diarized_text,
-                "summary": llm_response.get("summary", ""),
-                "actions": llm_response.get("actions", [])
-            }
-        else:
-            return {"error": "Failed to get LLM response."}
+        try:
+            return {"transcription": diarized_text, **await query_llm(diarized_text)}
+        except LLMError as e:
+            print(f"LLM error: {e}")
+            return {"transcription": diarized_text, "error": str(e)}
 
     except Exception as e:
         print(f"Error in process_audio: {e}")
@@ -360,27 +330,39 @@ async def process_audio(audio_data: bytes):
             if os.path.exists(f):
                 os.remove(f)
 
-async def query_llm(text):
-    """Sends transcription to the LLM and returns the parsed response."""
-    if not API_KEY:
-        # Return dummy response for testing
-        return {
-            "summary": f"Summary: {text[:100]}...",
-            "actions": [{"task": "Test action", "assignee": "User", "due": "Today"}]
-        }
-    
-    prompt = f'You are a meeting assistant. The following text includes speaker labels (e.g., SPEAKER_00, SPEAKER_01). Summarize the meeting content, considering different speakers for richer context, and extract action items. Format your response as a JSON object with two keys: "summary" and "actions". The "actions" array should contain objects with "task", "assignee", and "due" keys.\n\nText: {text}'
-    payload = {"model": "grok-3", "messages": [{"role": "user", "content": prompt}]}
-    headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
+class LLMError(Exception):
+    """The LLM call failed. The message is shown to the user."""
+
+def parse_notes(content):
+    """Read {"summary", "actions"} from a model reply, which is untrusted and may wrap the JSON in prose."""
+    notes = json.loads(content[content.index("{"):content.rindex("}") + 1])
+    if not isinstance(notes["summary"], str):
+        raise ValueError("summary is not text")
+    actions = [
+        {key: str(item.get(key) or "") for key in ("task", "assignee", "due")}
+        for item in notes.get("actions") or [] if isinstance(item, dict)
+    ]
+    return {"summary": notes["summary"], "actions": actions}
+
+def call_llm(prompt):
+    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
+    payload = {"model": LLM_MODEL, "messages": [{"role": "user", "content": prompt}]}
     try:
-        response = requests.post(API_URL, json=payload, headers=headers, timeout=20)
-        response.raise_for_status()
-        data = response.json()
-        llm_output_str = data['choices'][0]['message']['content']
-        return json.loads(llm_output_str)
-    except Exception as e:
-        print(f"API Error: {e}")
-        return None
+        response = requests.post(f"{LLM_BASE_URL}/chat/completions", json=payload, headers=headers, timeout=LLM_TIMEOUT_SECONDS)
+    except requests.RequestException as e:
+        raise LLMError(f"No answer from the AI server at {LLM_BASE_URL} ({type(e).__name__}). Start it, or set LLM_BASE_URL.")
+    if not response.ok:
+        raise LLMError(f"The AI server at {LLM_BASE_URL} returned HTTP {response.status_code}. Check LLM_BASE_URL, LLM_MODEL (now {LLM_MODEL}) and LLM_API_KEY.")
+    try:
+        return parse_notes(response.json()["choices"][0]["message"]["content"])
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        raise LLMError(f"The model {LLM_MODEL} at {LLM_BASE_URL} did not return the expected JSON. Try again or change LLM_MODEL.")
+
+async def query_llm(text):
+    """Sends the transcription to the LLM and returns the parsed response. Raises LLMError."""
+    prompt = f'You are a meeting assistant. The following text includes speaker labels (e.g., SPEAKER_00, SPEAKER_01). Summarize the meeting content, considering different speakers for richer context, and extract action items. Format your response as a JSON object with two keys: "summary" and "actions". The "actions" array should contain objects with "task", "assignee", and "due" keys.\n\nText: {text}'
+    # off the event loop: a slow local model must not stall the WebSocket
+    return await asyncio.to_thread(call_llm, prompt)
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -392,7 +374,7 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_text()
-            print(f"Received WebSocket data: {data[:100]}...")  # Log first 100 chars
+            print(f"Received WebSocket message of {len(data)} characters")  # never log the audio itself
             
             if data == "start_recording":
                 # Reset session for new recording

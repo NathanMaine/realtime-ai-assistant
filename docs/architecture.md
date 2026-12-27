@@ -37,7 +37,7 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
   - Real-time speech/silence detection
   - Automatic audio segmentation
   - Configurable sensitivity and timing
-  - Debug logging for troubleshooting
+  - Speech/silence logging for troubleshooting
 
 ### 4. **Audio Processing Pipeline**
 - **Input Formats**: WebM (MediaRecorder), WAV, Raw PCM (Web Audio API)
@@ -50,7 +50,7 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
   - Multi-format audio support
   - Automatic format conversion
   - Audio quality validation
-  - Debug file generation
+  - Temporary files removed after each segment
 
 ### 5. **Speech Recognition Engine**
 - **Technology**: OpenAI Whisper (base model)
@@ -71,7 +71,7 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
   - Fallback to regular transcription if unavailable
 
 ### 7. **AI Processing & Summarization**
-- **Technology**: xAI Grok API ("grok-beta" model)
+- **Technology**: OpenAI-compatible server set by `LLM_BASE_URL` / `LLM_MODEL` (local Ollama by default)
 - **Features**:
   - Intelligent meeting summarization
   - Action item extraction and structuring
@@ -100,7 +100,7 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
 7. Audio Segmentation → Format Conversion (WAV)
 8. Whisper Transcription → Text Generation
 9. Speaker Diarization (Optional) → Speaker Labels
-10. xAI API Processing → Summarization & Actions
+10. LLM Processing (local server) → Summarization & Actions
 11. Result Formatting → WebSocket Response
 12. UI Update → Display Results
 ```
@@ -116,9 +116,9 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
 ### Backend
 - **Framework**: FastAPI with WebSocket support
 - **Server**: Uvicorn ASGI server
-- **Audio Processing**: WebRTC VAD, PyAudio, wave, torchaudio
+- **Audio Processing**: WebRTC VAD, wave, Whisper (ffmpeg)
 - **AI/ML**: OpenAI Whisper, pyannote.audio, torch
-- **API Integration**: requests, xAI Grok API
+- **API Integration**: requests, OpenAI-compatible chat completions
 - **Data Processing**: pandas, numpy
 - **Environment**: python-dotenv, os
 
@@ -155,7 +155,7 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
 - **Single-User Design**: One session per WebSocket connection
 - **Sequential Processing**: Audio segments processed sequentially
 - **Memory Usage**: Model loading requires significant RAM
-- **Network Dependency**: Requires stable internet for xAI API
+- **Network Dependency**: Internet only to download the speech models on first use
 
 ### Future Scalability Improvements
 - **Multi-User Support**: Session multiplexing and user isolation
@@ -174,8 +174,8 @@ The Real-Time AI Meeting Assistant is a sophisticated FastAPI-based application 
 
 ### Privacy Considerations
 - **Audio Data**: Processed in memory, not permanently stored
-- **API Communications**: Encrypted HTTPS connections to xAI
-- **Local Storage**: Debug files for troubleshooting (can be disabled)
+- **API Communications**: Transcripts go only to `LLM_BASE_URL` (plain HTTP on a local network unless you use HTTPS)
+- **Local Storage**: No recordings are kept
 - **User Consent**: Clear microphone permission requests
 
 ## Monitoring & Debugging

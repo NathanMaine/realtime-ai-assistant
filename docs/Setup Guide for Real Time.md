@@ -8,7 +8,7 @@
 - **Storage**: 5GB free space for models and temporary files
 - **GPU**: NVIDIA GPU with CUDA support (optional, recommended for better performance)
 - **Microphone**: Any standard microphone or built-in laptop microphone
-- **Network**: Stable internet connection for xAI API access
+- **Network**: Internet for installation and the first model download; an AI server on this machine or your network
 
 ### Software Requirements
 - **Operating System**: Ubuntu 24.04.3 LTS (or compatible Linux distribution)
@@ -25,7 +25,7 @@ sudo apt update && sudo apt upgrade -y
 
 # Install system dependencies
 sudo apt install -y python3-dev python3-pip python3-venv
-sudo apt install -y portaudio19-dev ffmpeg
+sudo apt install -y ffmpeg
 sudo apt install -y libsndfile1 libsndfile1-dev
 
 # Install CUDA (optional, for GPU acceleration)
@@ -70,16 +70,14 @@ pulseaudio --check
 pulseaudio --start
 ```
 
-## API Configuration
+## AI Server Configuration
 
-### Required: xAI API Key
-1. Visit [https://console.x.ai](https://console.x.ai)
-2. Sign up for an account
-3. Generate an API key
-4. Add to `.env` file:
-```bash
-XAI_API_KEY=xai-your-api-key-here
-```
+### Local AI server
+1. Install [Ollama](https://ollama.com) (or LM Studio, or vLLM)
+2. Pull the default model: `ollama pull llama3.1:8b`
+3. To use another server or model, set `LLM_BASE_URL` and `LLM_MODEL` in `.env`
+
+See "Use your own local AI" in the README, including how to use a server on another machine.
 
 ### Optional: Hugging Face Token (for Speaker Diarization)
 1. Visit [https://huggingface.co/settings/tokens](https://huggingface.co/settings/tokens)
@@ -95,8 +93,9 @@ HF_TOKEN=hf_your-huggingface-token-here
 
 Create a `.env` file in the project root:
 ```bash
-# Required API Keys
-XAI_API_KEY=xai-your-api-key-here
+# AI server (these are the defaults)
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=llama3.1:8b
 
 # Optional: Speaker Diarization
 HF_TOKEN=hf_your-huggingface-token-here
@@ -216,10 +215,9 @@ groups $USER  # Should include 'audio' group
 
 ### API and Network Issues
 
-**xAI API Errors**
-- Verify `XAI_API_KEY` in `.env`
-- Check internet connection
-- Monitor API rate limits
+**AI Server Errors**
+- Check the server is running: `curl http://localhost:11434/v1/models`
+- Verify `LLM_BASE_URL` and `LLM_MODEL` in `.env`
 
 **WebSocket Connection Failed**
 - Ensure server is running on port 8000
@@ -238,9 +236,6 @@ Enable detailed logging:
 # Check server logs for detailed output
 python app.py 2>&1 | tee debug.log
 
-# Examine debug audio files
-ls -la debug_audio_*.wav
-sox debug_audio_*.wav -n stat  # Analyze audio properties
 ```
 
 ## Advanced Configuration
@@ -283,7 +278,7 @@ torch.cuda.set_device(0)  # Use specific GPU
 
 ### Data Privacy
 - Audio processed locally when possible
-- Debug files contain sensitive audio data
+- Recordings are deleted after each segment
 - Clear temporary files regularly
 - Implement data retention policies
 
@@ -317,7 +312,7 @@ torch.cuda.set_device(0)  # Use specific GPU
 
 ### Known Limitations
 - Single-user design (one session per browser tab)
-- Requires stable internet for xAI API
+- Requires a running AI server
 - GPU memory requirements for optimal performance
 - Browser-dependent audio API support
 
